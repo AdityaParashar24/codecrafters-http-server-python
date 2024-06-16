@@ -6,7 +6,8 @@ def main():
 
     while True:
         data = connection.recv(1024)
-        if data.split()[1].decode('utf-8') == '/':
+        path = data.split()[1].decode('utf-8')
+        if path == '/':
             connection.sendall(b"HTTP/1.1 200 OK\r\n\r\n")
         else:
             connection.sendall(b"HTTP/1.1 404 Not Found\r\n\r\n")
