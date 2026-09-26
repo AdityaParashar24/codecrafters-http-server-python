@@ -10,7 +10,7 @@ def main():
         print("Here is data", data)
         print("Here is data split", data.split())
         path = data.split()[1].decode('utf-8')
-
+        print("Here is path", path)
         send_response(connection, path)
 
 
