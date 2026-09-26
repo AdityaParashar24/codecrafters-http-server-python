@@ -8,6 +8,7 @@ def main():
     while True:
         data = connection.recv(1024)
         print("Here is data", data)
+        print("Here is data split", data.split())
         path = data.split()[1].decode('utf-8')
 
         send_response(connection, path)
