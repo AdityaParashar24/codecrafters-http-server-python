@@ -25,7 +25,7 @@ def main():
             with connection:
                 data = connection.recv(4096)
                 request = Request(data)
-                print(request)
+                print("Request is here", request)
                 if HTTP_END not in data:
                     continue
 
