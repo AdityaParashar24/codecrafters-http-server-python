@@ -24,10 +24,12 @@ def main():
             connection, _ = server_socket.accept()
             with connection:
                 data = connection.recv(4096)
+                request = Request(data)
+                print(request)
                 if HTTP_END not in data:
                     continue
 
-                send_response(connection, Request(data))
+                send_response(connection, request)
 
 
 if __name__ == "__main__":
