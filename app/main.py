@@ -12,7 +12,7 @@ def main():
         elif request.url.startswith(b"/echo/"):
             response = Response(body=request.url)
         elif request.url == b"/user-agent":
-            response = Response(body=str(request.headers["User-Agent"]).encode())
+            response = Response(body=request.headers.get("user-agent").encode())
         else:
             response = Response(status_code=404)
 
@@ -24,11 +24,11 @@ def main():
             connection, _ = server_socket.accept()
             with connection:
                 data = connection.recv(4096)
-                request = Request(data)
-                print("Request is here", request)
                 if HTTP_END not in data:
                     continue
 
+                request = Request(data)
+                print("Request is here", request)
                 send_response(connection, request)
 
 
