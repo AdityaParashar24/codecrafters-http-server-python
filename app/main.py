@@ -10,9 +10,9 @@ def main():
         if request.url == b"/":
             response = Response()
         elif request.url.startswith(b"/echo/"):
-            response = Response(body=request.url)
+            response = Response(body=request.url.removeprefix(b"/echo/"))
         elif request.url == b"/user-agent":
-            response = Response(body=request.headers.get("user-agent").encode())
+            response = Response(body=request.headers.get("user-agent", "").encode())
         else:
             response = Response(status_code=404)
 
