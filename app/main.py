@@ -11,6 +11,8 @@ def main():
             response = Response()
         elif request.url.startswith(b"/echo/"):
             response = Response(body=request.url)
+        elif request.url == b"/user-agent":
+            response = Response(body=str(request.headers["User-Agent"]).encode())
         else:
             response = Response(status_code=404)
 
