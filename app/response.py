@@ -17,6 +17,7 @@ class Response:
             name.lower(): value for name, value in (headers or {}).items()
         }
         self.headers.setdefault("content-length", str(len(self.body)))
+        self.headers.setdefault("content-type", "text/plain")
 
         self.status_code: int = status_code
 
