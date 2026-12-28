@@ -24,4 +24,4 @@ class Request:
         return request_line, headers, data
 
     def __str__(self) -> str:
-        return f"{self.method.decode()} {self.url.decode()}"
+        return f"{self.method.decode()} {self.url.decode()}, {self.headers}"
