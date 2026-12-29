@@ -1,3 +1,4 @@
+import gzip
 import socket
 import string
 from http import HTTPStatus
@@ -17,6 +18,7 @@ MAX_HEADER_BYTES = 16 * 1024
 MAX_BODY_BYTES = 10 * 1024 * 1024
 RECV_CHUNK_BYTES = 4096
 ACCEPTED_COMPRESSION_SCHEMES = {"gzip"}
+ENCODING_MAPPING = {"gzip": gzip.compress}
 
 def serve(directory: Path | None) -> None:
     with socket.create_server(("localhost", 4221), reuse_port=True) as listener:
@@ -40,6 +42,7 @@ def handle_connection(connection: socket.socket, directory: Path | None) -> None
                 return
             response = route_request(request, directory)
             set_content_encoding(request, response)
+            apply_content_encoding(response)
 
         response.headers["connection"] = "close"
         connection.settimeout(WRITE_TIMEOUT_SECONDS)
@@ -89,7 +92,18 @@ def _recv(connection: socket.socket, remaining: int, deadline: float) -> bytes:
 
 def set_content_encoding(request: Request, response: Response) -> None:
     encodings = request.headers.get("accept-encoding")
-    if encodings:
-        valid_encoding_set = ACCEPTED_COMPRESSION_SCHEMES.intersection(map(str.strip, encodings.split(',')))
-        if valid_encoding_set:
-            response.headers["content-encoding"] = next(iter(valid_encoding_set))
+    if encodings is None:
+        return
+
+    valid_encoding_set = ACCEPTED_COMPRESSION_SCHEMES.intersection(map(str.strip, encodings.split(',')))
+    if valid_encoding_set:
+        response.headers["content-encoding"] = next(iter(valid_encoding_set))
+
+def apply_content_encoding(response: Response) -> None:
+    encoding = response.headers.get("content-encoding")
+    if encoding is None:
+        return
+
+    compressed_body = ENCODING_MAPPING[encoding](response.body)
+    response.body = compressed_body
+    response.headers["content-length"] = str(len(compressed_body))
