@@ -43,8 +43,7 @@ def send_response(connection: socket.socket, request: Request) -> None:
     connection.sendall(response.as_bytes())
 
 def handle_files_endpoint(request: Request) -> None:
-    path = request.url.removeprefix(b"/files/")
-    with open(path, "rb") as file:
+    with open(request.url, "rb") as file:
         file_content = file.read()
         response = Response(headers={'cpntent-type': 'application/octet-stream', 'content-length': str(len(file_content))}, body=file_content)
 
