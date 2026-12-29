@@ -90,8 +90,6 @@ def _recv(connection: socket.socket, remaining: int, deadline: float) -> bytes:
 def set_content_encoding(request: Request, response: Response) -> None:
     encodings = request.headers.get("accept-encoding")
     if encodings:
-        encoding_set = set(map(str.strip, encodings.split(',')))
-        valid_encoding_set = encoding_set.intersection(ACCEPTED_COMPRESSION_SCHEMES)
-        print("sets", encoding_set, valid_encoding_set, encodings)
+        valid_encoding_set = ACCEPTED_COMPRESSION_SCHEMES.intersection(map(str.strip, encodings.split(',')))
         if valid_encoding_set:
             response.headers["content-encoding"] = next(iter(valid_encoding_set))
