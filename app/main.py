@@ -3,7 +3,7 @@ from argparse import ArgumentParser
 from pathlib import Path
 from threading import Thread
 
-from app.constants import HTTP_END
+from app.constants import HTTP_END, HTTP_GET
 from app.request import Request
 from app.response import Response
 
@@ -29,6 +29,17 @@ def handle_connection(connection: socket.socket, directory: Path) -> None:
             data.extend(chunk)
 
         request = Request(bytes(data))
+        content_length = int(request.headers.get("content-length", "0"))
+        body = bytearray(request.body[:content_length])
+
+        while len(body) < content_length:
+            remaining = content_length - len(body)
+            chunk = connection.recv(min(4096, remaining))
+            if not chunk:
+                return
+            body.extend(chunk)
+
+        request.body = bytes(body)
         print("Request is here", request)
         send_response(connection, request, directory)
 
@@ -51,10 +62,18 @@ def send_response(connection: socket.socket, request: Request, directory: Path) 
 def build_files_endpoint_response(request: Request, directory: Path) -> Response:
     filename = request.url.removeprefix(b"/files/")
     path = directory / filename.decode()
+    mode = "rb" if request.method == HTTP_GET else "wb"
     try:
-        with open(path, "rb") as file:
-            file_content = file.read()
-            response = Response(headers={'content-type': 'application/octet-stream', 'content-length': str(len(file_content))}, body=file_content)
+        with open(path, mode) as file:
+            response_body = b""
+            status_code = 201
+
+            if request.method == HTTP_GET:
+                response_body = file.read()
+                status_code = 200
+            else:
+                file.write(request.body)
+            response = Response(status_code=status_code, headers={'content-type': 'application/octet-stream', 'content-length': str(len(response_body))}, body=response_body)
     except FileNotFoundError:
         response = Response(status_code=404)
 

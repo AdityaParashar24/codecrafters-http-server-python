@@ -2,6 +2,7 @@ from app.constants import HTTP_DELIMITER, HTTP_END
 
 STATUS_DESCRIPTION: dict[int, str] = {
     200: "OK",
+    201: "Created",
     404: "Not Found",
 }
 
