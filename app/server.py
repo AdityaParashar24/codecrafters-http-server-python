@@ -38,9 +38,7 @@ def handle_connection(connection: socket.socket, directory: Path | None) -> None
             if request is None:
                 return
             response = route_request(request, directory)
-            compression_scheme = request.headers.get("accept-encoding")
-            if compression_scheme and compression_scheme in ACCEPTED_COMPRESSION_SCHEMES:
-                response.headers["content-encoding"] = compression_scheme
+            set_content_encoding(request, response)
 
         response.headers["connection"] = "close"
         connection.settimeout(WRITE_TIMEOUT_SECONDS)
@@ -87,3 +85,12 @@ def _recv(connection: socket.socket, remaining: int, deadline: float) -> bytes:
         raise TimeoutError
     connection.settimeout(timeout)
     return connection.recv(min(RECV_CHUNK_BYTES, remaining))
+
+def set_content_encoding(request: Request, response: Response) -> None:
+    encodings = request.headers.get("accept-encoding")
+    if encodings:
+        encoding_set = set(encodings.split(','))
+        valid_encoding_set = encoding_set.intersection(ACCEPTED_COMPRESSION_SCHEMES)
+        print("sets", encoding_set, valid_encoding_set, encodings)
+        if valid_encoding_set:
+            response.headers["content-encoding"] = next(iter(valid_encoding_set))
