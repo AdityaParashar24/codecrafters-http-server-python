@@ -1,45 +1,28 @@
-from app.constants import HTTP_DELIMITER, HTTP_END
+from http import HTTPStatus
 
-STATUS_DESCRIPTION: dict[int, str] = {
-    200: "OK",
-    201: "Created",
-    404: "Not Found",
-}
+from app.constants import HTTP_DELIMITER
+
 
 class Response:
     def __init__(
         self,
         body: bytes = b"",
         headers: dict[str, str] | None = None,
-        status_code: int = 200,
+        status_code: int = HTTPStatus.OK,
     ) -> None:
         self.body: bytes = body
         self.headers: dict[str, str] = {
             name.lower(): value for name, value in (headers or {}).items()
         }
-        self.headers.setdefault("content-length", str(len(self.body)))
+        self.headers["content-length"] = str(len(self.body))
         self.headers.setdefault("content-type", "text/plain")
 
-        self.status_code: int = status_code
+        self.status_code = HTTPStatus(status_code)
 
     @property
     def status_line(self) -> bytes:
-        return f"HTTP/1.1 {self.status_code} {STATUS_DESCRIPTION[self.status_code]}".encode()
-
-    def get_response_headers(self) -> list[bytes]:
-        headers: list[bytes] = []
-        for key, value in self.headers.items():
-            headers.append(f"{key}: {value}".encode())
-        return headers
+        return f"HTTP/1.1 {self.status_code.value} {self.status_code.phrase}".encode()
 
     def as_bytes(self) -> bytes:
-        response: bytes = self.status_line
-
-        if self.headers:
-            response += HTTP_DELIMITER
-            response += HTTP_DELIMITER.join(self.get_response_headers())
-
-        response += HTTP_END
-        response += self.body
-
-        return response
+        header_lines = [f"{key}: {value}".encode() for key, value in self.headers.items()]
+        return HTTP_DELIMITER.join((self.status_line, *header_lines, b"", self.body))

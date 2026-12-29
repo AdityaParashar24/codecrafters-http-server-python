@@ -1,3 +1,4 @@
 HTTP_DELIMITER: bytes = b"\r\n"
 HTTP_END: bytes = HTTP_DELIMITER * 2
 HTTP_GET = b"GET"
+HTTP_POST = b"POST"

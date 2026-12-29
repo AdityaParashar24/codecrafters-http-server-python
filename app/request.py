@@ -1,27 +1,73 @@
-from app.constants import HTTP_END, HTTP_DELIMITER
+import re
+from dataclasses import dataclass
+from http import HTTPStatus
+
+from app.constants import HTTP_DELIMITER
 
 
+TOKEN = re.compile(rb"[!#$%&'*+\-.^_\x60|~0-9A-Za-z]+")
+TARGET_CONTROL = re.compile(rb"[\x00-\x20\x7f]")
+HEADER_CONTROL = re.compile(rb"[\x00-\x08\x0a-\x1f\x7f]")
+
+
+@dataclass(frozen=True)
 class Request:
-    def __init__(self, raw_bytes: bytes):
-        request_line, headers, body = self.parse_request(raw_bytes)
-        method, url, protocol = request_line.split(b" ")
+    method: bytes
+    target: bytes
+    protocol: bytes
+    headers: dict[str, str]
+    body: bytes
 
-        self.url: bytes = url
-        self.method: bytes = method
-        self.protocol: bytes = protocol
-        self.headers: dict[str, str] = headers
-        self.body: bytes = body
+    @property
+    def path(self) -> bytes:
+        return self.target.partition(b"?")[0]
 
-    @staticmethod
-    def parse_request(raw_bytes: bytes) -> tuple[bytes, dict[str, str], bytes]:
-        head, data = raw_bytes.split(HTTP_END, maxsplit=1)
-        request_line, *headers_raw = head.split(HTTP_DELIMITER)
-        headers: dict[str, str] = {}
-        for header in headers_raw:
-            key, value = header.split(b":", maxsplit=1)
-            headers[key.decode().lower()] = value.strip(b" \t").decode()
 
-        return request_line, headers, data
+class RequestError(Exception):
+    def __init__(self, status: HTTPStatus) -> None:
+        super().__init__(status.phrase)
+        self.status = status
 
-    def __str__(self) -> str:
-        return f"{self.method.decode()} {self.url.decode()}, {self.headers}, {self.protocol}, {self.body}"
+
+def parse_request_head(head: bytes) -> tuple[bytes, bytes, bytes, dict[str, str]]:
+    request_line, *header_lines = head.split(HTTP_DELIMITER)
+    parts = request_line.split(b" ")
+    if len(parts) != 3:
+        raise RequestError(HTTPStatus.BAD_REQUEST)
+
+    method, target, protocol = parts
+    if not TOKEN.fullmatch(method) or not target.startswith(b"/") or TARGET_CONTROL.search(target):
+        raise RequestError(HTTPStatus.BAD_REQUEST)
+    if not re.fullmatch(rb"HTTP/[0-9]\.[0-9]", protocol):
+        raise RequestError(HTTPStatus.BAD_REQUEST)
+    if protocol not in (b"HTTP/1.0", b"HTTP/1.1"):
+        raise RequestError(HTTPStatus.HTTP_VERSION_NOT_SUPPORTED)
+
+    headers: dict[str, str] = {}
+    for line in header_lines:
+        name, separator, value = line.partition(b":")
+        if not separator or not TOKEN.fullmatch(name) or HEADER_CONTROL.search(value):
+            raise RequestError(HTTPStatus.BAD_REQUEST)
+        key = name.decode("ascii").lower()
+        if key in ("content-length", "host") and key in headers:
+            raise RequestError(HTTPStatus.BAD_REQUEST)
+        headers[key] = value.strip(b" \t").decode("latin-1")
+
+    if protocol == b"HTTP/1.1" and "host" not in headers:
+        raise RequestError(HTTPStatus.BAD_REQUEST)
+    return method, target, protocol, headers
+
+
+def parse_content_length(headers: dict[str, str]) -> int:
+    if "transfer-encoding" in headers:
+        if "content-length" in headers:
+            raise RequestError(HTTPStatus.BAD_REQUEST)
+        raise RequestError(HTTPStatus.NOT_IMPLEMENTED)
+
+    value = headers.get("content-length", "0")
+    if not value.isascii() or not value.isdecimal():
+        raise RequestError(HTTPStatus.BAD_REQUEST)
+    try:
+        return int(value)
+    except ValueError as error:
+        raise RequestError(HTTPStatus.BAD_REQUEST) from error
