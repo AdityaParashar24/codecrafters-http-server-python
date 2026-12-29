@@ -43,9 +43,12 @@ def send_response(connection: socket.socket, request: Request) -> None:
     connection.sendall(response.as_bytes())
 
 def build_files_endpoint_response(request: Request) -> Response:
-    with open(request.url, "rb") as file:
-        file_content = file.read()
-        response = Response(headers={'cpntent-type': 'application/octet-stream', 'content-length': str(len(file_content))}, body=file_content)
+    try:
+        with open(request.url, "rb") as file:
+            file_content = file.read()
+            response = Response(headers={'cpntent-type': 'application/octet-stream', 'content-length': str(len(file_content))}, body=file_content)
+    except FileNotFoundError:
+        response = Response(status_code=404)
 
     return response
 
