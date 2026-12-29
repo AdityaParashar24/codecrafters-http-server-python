@@ -29,43 +29,55 @@ def serve(directory: Path | None) -> None:
 
 def handle_connection(connection: socket.socket, directory: Path | None) -> None:
     with connection:
-        try:
-            request = read_request(connection)
-        except RequestError as error:
-            response = Response(status_code=error.status)
-        except TimeoutError:
-            response = Response(status_code=HTTPStatus.REQUEST_TIMEOUT)
-        except ConnectionError:
-            return
-        else:
-            if request is None:
+        buffer = bytearray()
+        while True:
+            close_after_response = True
+            try:
+                request = read_request(connection, buffer)
+            except RequestError as error:
+                response = Response(status_code=error.status)
+            except TimeoutError:
+                if not buffer:
+                    return
+                response = Response(status_code=HTTPStatus.REQUEST_TIMEOUT)
+            except ConnectionError:
                 return
-            response = route_request(request, directory)
-            set_content_encoding(request, response)
-            apply_content_encoding(response)
+            else:
+                if request is None:
+                    return
+                response = route_request(request, directory)
+                set_content_encoding(request, response)
+                apply_content_encoding(response)
 
-        response.headers["connection"] = "close"
-        connection.settimeout(WRITE_TIMEOUT_SECONDS)
-        try:
-            connection.sendall(response.as_bytes())
-        except (ConnectionError, TimeoutError):
-            return
+                connection_options = request.headers.get("connection", "").lower().split(",")
+                close_after_response = request.protocol == b"HTTP/1.0" or "close" in (
+                    option.strip() for option in connection_options
+                )
+
+            if close_after_response:
+                response.headers["connection"] = "close"
+            connection.settimeout(WRITE_TIMEOUT_SECONDS)
+            try:
+                connection.sendall(response.as_bytes())
+            except (ConnectionError, TimeoutError):
+                return
+            if close_after_response:
+                return
 
 
-def read_request(connection: socket.socket) -> Request | None:
+def read_request(connection: socket.socket, buffer: bytearray) -> Request | None:
     deadline = monotonic() + READ_TIMEOUT_SECONDS
-    data = bytearray()
 
-    while (header_end := data.find(HTTP_END)) == -1:
-        remaining = MAX_HEADER_BYTES - len(data)
+    while (header_end := buffer.find(HTTP_END)) == -1:
+        remaining = MAX_HEADER_BYTES - len(buffer)
         if remaining == 0:
             raise RequestError(HTTPStatus.REQUEST_HEADER_FIELDS_TOO_LARGE)
         chunk = _recv(connection, remaining, deadline)
         if not chunk:
             return None
-        data.extend(chunk)
+        buffer.extend(chunk)
 
-    method, target, protocol, headers = parse_request_head(bytes(data[:header_end]))
+    method, target, protocol, headers = parse_request_head(bytes(buffer[:header_end]))
     content_length = parse_content_length(headers)
     if content_length > MAX_BODY_BYTES:
         raise RequestError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
@@ -73,14 +85,16 @@ def read_request(connection: socket.socket) -> Request | None:
         raise RequestError(HTTPStatus.EXPECTATION_FAILED)
 
     body_start = header_end + len(HTTP_END)
-    body = data[body_start:body_start + content_length]
-    while len(body) < content_length:
-        chunk = _recv(connection, content_length - len(body), deadline)
+    request_end = body_start + content_length
+    while len(buffer) < request_end:
+        chunk = _recv(connection, request_end - len(buffer), deadline)
         if not chunk:
             return None
-        body.extend(chunk)
+        buffer.extend(chunk)
 
-    return Request(method=method, target=target, protocol=protocol, headers=headers, body=bytes(body))
+    body = bytes(buffer[body_start:request_end])
+    del buffer[:request_end]
+    return Request(method=method, target=target, protocol=protocol, headers=headers, body=body)
 
 
 def _recv(connection: socket.socket, remaining: int, deadline: float) -> bytes:
