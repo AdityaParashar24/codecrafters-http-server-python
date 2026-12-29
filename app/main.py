@@ -34,11 +34,19 @@ def send_response(connection: socket.socket, request: Request) -> None:
         response = Response(body=request.url.removeprefix(b"/echo/"))
     elif request.url == b"/user-agent":
         response = Response(body=request.headers.get("user-agent", "").encode())
+    elif request.url.startswith(b"/files"):
+        handle_files_endpoint(request)
     else:
         response = Response(status_code=404)
 
     response.headers["connection"] = "close"
     connection.sendall(response.as_bytes())
+
+def handle_files_endpoint(request: Request) -> None:
+    path = request.url.removeprefix(b"/files/")
+    with open(path, "rb") as file:
+        file_content = file.read()
+        response = Response(headers={'cpntent-type': 'application/octet-stream', 'content-length': str(len(file_content))}, body=file_content)
 
 if __name__ == "__main__":
     main()
