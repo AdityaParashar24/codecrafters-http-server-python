@@ -35,17 +35,19 @@ def send_response(connection: socket.socket, request: Request) -> None:
     elif request.url == b"/user-agent":
         response = Response(body=request.headers.get("user-agent", "").encode())
     elif request.url.startswith(b"/files"):
-        handle_files_endpoint(request)
+        response = build_files_endpoint_response(request)
     else:
         response = Response(status_code=404)
 
     response.headers["connection"] = "close"
     connection.sendall(response.as_bytes())
 
-def handle_files_endpoint(request: Request) -> None:
+def build_files_endpoint_response(request: Request) -> Response:
     with open(request.url, "rb") as file:
         file_content = file.read()
         response = Response(headers={'cpntent-type': 'application/octet-stream', 'content-length': str(len(file_content))}, body=file_content)
+
+    return response
 
 if __name__ == "__main__":
     main()
