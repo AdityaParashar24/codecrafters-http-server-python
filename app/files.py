@@ -2,13 +2,12 @@ import errno
 import os
 from pathlib import Path
 
-from app.constants import HTTP_GET, HTTP_POST
 from app.request import Request
 from app.response import Response
 
 
 def handle_file_request(request: Request, directory: Path, raw_filename: bytes) -> Response:
-    if request.method not in (HTTP_GET, HTTP_POST):
+    if request.method not in (b"GET", b"POST"):
         return Response(status_code=405, headers={"allow": "GET, POST"})
 
     try:
@@ -22,7 +21,7 @@ def handle_file_request(request: Request, directory: Path, raw_filename: bytes) 
     path = directory / filename
     headers = {"content-type": "application/octet-stream"}
     try:
-        if request.method == HTTP_GET:
+        if request.method == b"GET":
             with open(path, "rb", opener=_open_without_symlinks) as file:
                 return Response(body=file.read(), headers=headers)
 

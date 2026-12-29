@@ -58,7 +58,7 @@ def parse_request_head(head: bytes) -> tuple[bytes, bytes, bytes, dict[str, str]
     return method, target, protocol, headers
 
 
-def parse_content_length(headers: dict[str, str]) -> int:
+def validate_body_headers(headers: dict[str, str], *, max_body_bytes: int) -> int:
     if "transfer-encoding" in headers:
         if "content-length" in headers:
             raise RequestError(HTTPStatus.BAD_REQUEST)
@@ -68,6 +68,12 @@ def parse_content_length(headers: dict[str, str]) -> int:
     if not value.isascii() or not value.isdecimal():
         raise RequestError(HTTPStatus.BAD_REQUEST)
     try:
-        return int(value)
+        content_length = int(value)
     except ValueError as error:
         raise RequestError(HTTPStatus.BAD_REQUEST) from error
+
+    if content_length > max_body_bytes:
+        raise RequestError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+    if "expect" in headers:
+        raise RequestError(HTTPStatus.EXPECTATION_FAILED)
+    return content_length
