@@ -15,7 +15,7 @@ WRITE_TIMEOUT_SECONDS = 5
 MAX_HEADER_BYTES = 16 * 1024
 MAX_BODY_BYTES = 10 * 1024 * 1024
 RECV_CHUNK_BYTES = 4096
-
+ACCEPTED_COMPRESSION_SCHEMES = {"gzip"}
 
 def serve(directory: Path | None) -> None:
     with socket.create_server(("localhost", 4221), reuse_port=True) as listener:
@@ -38,6 +38,9 @@ def handle_connection(connection: socket.socket, directory: Path | None) -> None
             if request is None:
                 return
             response = route_request(request, directory)
+            compression_scheme = request.headers.get("accept-encoding")
+            if compression_scheme and compression_scheme in ACCEPTED_COMPRESSION_SCHEMES:
+                response.headers["content-encoding"] = compression_scheme
 
         response.headers["connection"] = "close"
         connection.settimeout(WRITE_TIMEOUT_SECONDS)
